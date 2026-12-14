@@ -66,12 +66,31 @@ class VideoWorker(QThread):
             return
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.size[0])
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.size[1])
-        t0, n = time.time(), 0
+        # luồng đọc camera riêng: luôn xử lý khung hình mới nhất, không chờ camera
+        # separate grabber thread: always process the newest frame, never wait on the camera
+        latest = {"img": None, "n": 0}
+        cond = threading.Condition()
+
+        def grab():
+            while self._run:
+                ok, im = cap.read()
+                if not ok:
+                    time.sleep(0.01)
+                    continue
+                with cond:
+                    latest["img"], latest["n"] = im, latest["n"] + 1
+                    cond.notify()
+
+        grabber = threading.Thread(target=grab, daemon=True)
+        grabber.start()
+        t0, n, seen = time.time(), 0, 0
         while self._run:
-            ok, img = cap.read()
-            if not ok:
-                time.sleep(0.01)
+            with cond:
+                cond.wait_for(lambda: latest["n"] != seen or not self._run, timeout=0.5)
+                img, cur = latest["img"], latest["n"]
+            if img is None or cur == seen:
                 continue
+            seen = cur
             if self.mirror:
                 img = cv2.flip(img, 1)
             faces = 0
@@ -94,6 +113,7 @@ class VideoWorker(QThread):
             if time.time() - t0 >= 1.0:
                 self.stats.emit(n / (time.time() - t0), faces)
                 t0, n = time.time(), 0
+        grabber.join(timeout=2)
         cap.release()
 
 

@@ -402,12 +402,7 @@ class MainWindow(QMainWindow):
 
     def _update_status(self):
         if self.face_ready and self.voice_ready:
-            dev = "CPU"
-            try:
-                if "CoreMLExecutionProvider" in self.face.swapper.session.get_providers():
-                    dev = "CoreML"
-            except Exception:
-                pass
+            dev = self.face.device_label
             self.status.setText(f"{tr('ready')} · face: {dev} · voice: {self.voice.device}")
         else:
             self.status.setText(tr("loading"))

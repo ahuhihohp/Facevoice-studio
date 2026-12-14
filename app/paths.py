@@ -32,7 +32,7 @@ VOICES = lambda: sub("voices")          # noqa: E731
 DOWNLOADS = {
     "inswapper_128_fp16.onnx": [
         "https://huggingface.co/hacksider/deep-live-cam/resolve/main/inswapper_128_fp16.onnx",
-        "https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
+        "https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/inswapper_128_fp16.onnx",
     ],
     "openvoice_v2/config.json": [
         "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/main/converter/config.json",
