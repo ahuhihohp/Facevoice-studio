@@ -11,7 +11,17 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest   # Apple Silicon (arm64)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest       # Apple Silicon (arm64) — nhanh nhất / fastest
+            arch: AppleSilicon
+          - os: macos-15-intel     # Intel — cũng chạy trên Mac chip Apple qua Rosetta / also runs on Apple Silicon via Rosetta
+            arch: Intel
+    runs-on: ${{ matrix.os }}
+    env:
+      ARCH_LABEL: ${{ matrix.arch }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +72,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FaceVoiceStudio-macOS
+          name: FaceVoiceStudio-macOS-${{ matrix.arch }}
           path: dist/*.dmg
           retention-days: 30
 

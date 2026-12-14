@@ -3,7 +3,7 @@
 set -euo pipefail
 VERSION="${APP_VERSION:-1.0.0}"
 APP="dist/FaceVoice Studio.app"
-OUT="dist/FaceVoiceStudio-${VERSION}-macOS-AppleSilicon.dmg"
+OUT="dist/FaceVoiceStudio-${VERSION}-macOS-${ARCH_LABEL:-AppleSilicon}.dmg"
 # ký ad-hoc để macOS chạy được trên Apple Silicon / ad-hoc signature (required on Apple Silicon)
 codesign --force --deep --sign - --entitlements packaging/entitlements.plist "$APP"
 codesign --verify --deep --strict "$APP"
