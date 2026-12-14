@@ -605,7 +605,8 @@ class MainWindow(QMainWindow):
                                  self.res_box.currentData(), self.mirror.isChecked())
         self.video.swap = self.swap_on.isChecked()
         self.video.frame.connect(self._show_frame)
-        self.video.stats.connect(lambda fps, n: self.fps_lbl.setText(tr("fps", fps=fps, faces=n)))
+        self.video.stats.connect(lambda fps, n: self.fps_lbl.setText(
+            tr("fps", fps=fps, faces=n) + f" · AI {self.face.model_ms:.0f} ms ({self.face.device_label})"))
         self.video.failed.connect(lambda _: (self.show_error("Camera ✗ — System Settings › Privacy & Security › Camera"),
                                              self.stop_camera()))
         self.video.start()

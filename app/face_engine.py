@@ -20,76 +20,116 @@ from . import paths
 SWAPPER_FILE = "inswapper_128_fp16.onnx"
 
 
-def _candidates():
-    """Các cấu hình chạy mô hình thay mặt để đo / swapper execution configs to benchmark."""
+class OrtRunner:
+    def __init__(self, model_file, providers):
+        import onnxruntime as ort
+        so = ort.SessionOptions()
+        so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        self.session = ort.InferenceSession(str(model_file), sess_options=so, providers=providers)
+        self.ins = [i.name for i in self.session.get_inputs()]
+        self.outs = [o.name for o in self.session.get_outputs()]
+
+    def __call__(self, blob, latent):
+        return self.session.run(self.outs, {self.ins[0]: blob, self.ins[1]: latent})[0]
+
+
+class TorchRunner:
+    """Chạy mô hình thay mặt bằng PyTorch trên GPU Apple (MPS). / inswapper on the Apple GPU via PyTorch MPS."""
+
+    def __init__(self, model_file, device="mps"):
+        import torch
+        cache = Path(model_file).with_suffix(".torch.pt")
+        model = None
+        if cache.exists():
+            try:
+                model = torch.load(cache, map_location="cpu", weights_only=False)
+            except Exception:
+                model = None
+        if model is None:
+            import onnx
+            from onnx2torch import convert
+            model = convert(onnx.load(str(model_file)))
+            try:
+                torch.save(model, cache)
+            except Exception:
+                pass
+        self.torch = torch
+        self.device = torch.device(device)
+        self.model = model.eval().to(self.device)
+
+    def __call__(self, blob, latent):
+        t = self.torch
+        with t.inference_mode():
+            out = self.model(t.from_numpy(blob).to(self.device), t.from_numpy(latent).to(self.device))
+            return out.float().cpu().numpy()
+
+
+def _candidates(model_file):
+    """Các cách chạy mô hình thay mặt để đo / swapper execution configs to benchmark."""
     import onnxruntime as ort
     cands = []
+    try:
+        import torch
+        if torch.backends.mps.is_available():
+            cands.append(("torch-mps", lambda: TorchRunner(model_file, "mps")))
+    except Exception:
+        pass
     if "CoreMLExecutionProvider" in ort.get_available_providers():
         cands += [
-            ("coreml-mlprogram-all", [("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}), "CPUExecutionProvider"]),
-            ("coreml-mlprogram-gpu", [("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUAndGPU"}), "CPUExecutionProvider"]),
-            ("coreml-default", ["CoreMLExecutionProvider", "CPUExecutionProvider"]),
+            ("coreml-mlprogram-all", lambda: OrtRunner(model_file, [("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}), "CPUExecutionProvider"])),
+            ("coreml-default", lambda: OrtRunner(model_file, ["CoreMLExecutionProvider", "CPUExecutionProvider"])),
         ]
-    cands.append(("cpu", ["CPUExecutionProvider"]))
+    cands.append(("cpu", lambda: OrtRunner(model_file, ["CPUExecutionProvider"])))
     return cands
 
 
-def _dummy_feed(session):
-    feeds = {}
-    for inp in session.get_inputs():
-        shape = [d if isinstance(d, int) and d > 0 else 1 for d in inp.shape]
-        dtype = np.float16 if "float16" in inp.type else np.float32
-        feeds[inp.name] = np.random.rand(*shape).astype(dtype)
-    return feeds
-
-
-def _make_session(model_file, providers):
-    import onnxruntime as ort
-    so = ort.SessionOptions()
-    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    return ort.InferenceSession(str(model_file), sess_options=so, providers=providers)
-
-
-def _bench(session, runs=4) -> float:
-    feed = _dummy_feed(session)
-    session.run(None, feed)  # khởi động / warm-up
+def _bench(runner, runs=4) -> float:
+    blob = np.random.rand(1, 3, 128, 128).astype(np.float32)
+    latent = np.random.rand(1, 512).astype(np.float32)
+    runner(blob, latent)  # khởi động / warm-up
+    runner(blob, latent)
     t = time.perf_counter()
     for _ in range(runs):
-        session.run(None, feed)
+        runner(blob, latent)
     return (time.perf_counter() - t) / runs
 
 
-def choose_swapper_session(model_file: Path, log=print):
-    """Đo và chọn cấu hình nhanh nhất; nhớ lựa chọn trong models/swapper_choice.json."""
+CHOICE_VERSION = 2
+
+
+def choose_swapper(model_file: Path, log=print):
+    """Đo và chọn cách chạy nhanh nhất; nhớ lựa chọn trong models/swapper_choice.json."""
     import onnxruntime as ort
     cache = paths.MODELS() / "swapper_choice.json"
-    cands = dict(_candidates())
+    cands = dict(_candidates(model_file))
     try:
         saved = json.loads(cache.read_text())
-        if saved.get("ort") == ort.__version__ and saved.get("choice") in cands:
-            sess = _make_session(model_file, cands[saved["choice"]])
-            sess.run(None, _dummy_feed(sess))
+        if (saved.get("v") == CHOICE_VERSION and saved.get("ort") == ort.__version__
+                and saved.get("choice") in cands):
+            runner = cands[saved["choice"]]()
+            runner(np.zeros((1, 3, 128, 128), np.float32), np.zeros((1, 512), np.float32))
             log(f"swapper: {saved['choice']} (saved, {saved.get('ms')} ms)")
-            return sess, saved["choice"]
+            return runner, saved["choice"], saved.get("ms", 0) / 1000
     except Exception:
         pass
     best = None
-    for label, providers in cands.items():
+    for label, make in cands.items():
         try:
-            sess = _make_session(model_file, providers)
-            dt = _bench(sess)
+            runner = make()
+            dt = _bench(runner)
             log(f"swapper bench {label}: {dt * 1000:.0f} ms")
             if best is None or dt < best[0]:
-                best = (dt, label, sess)
+                best = (dt, label, runner)
         except Exception as e:
-            log(f"swapper bench {label}: failed ({str(e).splitlines()[0][:160]})")
-    dt, label, sess = best
+            log(f"swapper bench {label}: failed ({str(e).splitlines()[0][:160] if str(e) else type(e).__name__})")
+    dt, label, runner = best
     try:
-        cache.write_text(json.dumps({"ort": ort.__version__, "choice": label, "ms": round(dt * 1000)}))
+        cache.write_text(json.dumps({"v": CHOICE_VERSION, "ort": ort.__version__, "choice": label,
+                                     "ms": round(dt * 1000)}))
     except OSError:
         pass
     log(f"swapper: using {label} ({dt * 1000:.0f} ms)")
-    return sess, label
+    return runner, label, dt
 
 
 class FaceEngine:
@@ -103,8 +143,16 @@ class FaceEngine:
         self.analyser = None
         self.detector = None
         self.lmk106 = None
-        self.session = None
+        self.runner = None
+        self.model_ms = 0.0
         self.emap = None
+        # chế độ song song: mô hình chạy ở luồng riêng, khung hình dán mặt mới nhất theo vị trí hiện tại
+        # async mode: the model runs in its own thread; frames paste the newest face at the current position
+        self.async_mode = None     # None = tự động / auto
+        self._req = None
+        self._fake = None
+        self._cond = threading.Condition()
+        self._worker = None
         self.device_label = "?"
         self.source_face = None
         self.latent = None
@@ -128,9 +176,8 @@ class FaceEngine:
         analyser.prepare(ctx_id=0, det_size=(self.det_size, self.det_size))
         model_path = paths.ensure_model(SWAPPER_FILE, progress)
         self.emap = numpy_helper.to_array(onnx.load(str(model_path)).graph.initializer[-1])
-        self.session, self.device_label = choose_swapper_session(model_path)
-        self.in_names = [i.name for i in self.session.get_inputs()]
-        self.out_names = [o.name for o in self.session.get_outputs()]
+        self.runner, self.device_label, dt = choose_swapper(model_path)
+        self.model_ms = dt * 1000
         self.model_path = model_path
         self.detector = analyser.models["detection"]
         self.lmk106 = analyser.models.get("landmark_2d_106")
@@ -152,26 +199,35 @@ class FaceEngine:
         latent = (latent / np.linalg.norm(latent)).astype(np.float32)
         with self.lock:
             self.source_face, self.latent = face, latent
+            self._fake = None
         return True
 
     def clear_source(self):
         with self.lock:
             self.source_face = self.latent = None
+            self._fake = None
 
     # --- xử lý khung hình / process a frame ---
+    @property
+    def use_async(self) -> bool:
+        if self.async_mode is not None:
+            return self.async_mode
+        return self.model_ms > 40  # chậm hơn ~25 khung/giây → chạy song song
+
     def process(self, frame: np.ndarray) -> tuple[np.ndarray, int]:
         """Trả về (khung hình đã đổi mặt, số mặt đã thay)."""
         with self.lock:
             latent = self.latent
-        if latent is None or self.session is None:
+        if latent is None or self.runner is None:
             return frame, 0
         bboxes, kpss = self.detector.detect(frame, max_num=0, metric="default")
         if bboxes is None or len(bboxes) == 0:
             return frame, 0
         order = np.argsort(-(bboxes[:, 2] - bboxes[:, 0]) * (bboxes[:, 3] - bboxes[:, 1]))
-        if not self.all_faces:
+        if not self.all_faces or self.use_async:
             order = order[:1]
         out = frame.copy()
+        done = 0
         for i in order:
             lm106 = None
             if self.mouth_keep and self.lmk106 is not None:
@@ -179,31 +235,65 @@ class FaceEngine:
                 f = Face(bbox=bboxes[i, :4], kps=kpss[i], det_score=bboxes[i, 4])
                 self.lmk106.get(frame, f)
                 lm106 = f.landmark_2d_106
-            self._swap_one(out, kpss[i], latent, lm106, frame)
+            done += self._swap_one(out, kpss[i], latent, lm106)
         if self.blend < 1.0:
             out = cv2.addWeighted(out, self.blend, frame, 1.0 - self.blend, 0)
-        return out, len(order)
+        return out, done
 
     def _run_model(self, blob, latent):
         try:
-            return self.session.run(self.out_names, {self.in_names[0]: blob, self.in_names[1]: latent})[0]
-        except Exception as e:  # CoreML lỗi giữa chừng → chuyển CPU / fall back to CPU
+            return self.runner(blob, latent)
+        except Exception as e:  # lỗi giữa chừng → chuyển CPU / fall back to CPU
             if self.device_label == "cpu":
                 raise
             print("swapper failed on", self.device_label, "→ CPU:", e)
-            self.session = _make_session(self.model_path, ["CPUExecutionProvider"])
-            self.device_label = "cpu"
-            return self.session.run(self.out_names, {self.in_names[0]: blob, self.in_names[1]: latent})[0]
+            self.runner, self.device_label = OrtRunner(self.model_path, ["CPUExecutionProvider"]), "cpu"
+            return self.runner(blob, latent)
 
-    def _swap_one(self, out, kps, latent, lm106, original):
-        from insightface.utils import face_align
-        size = 128
-        aimg, M = face_align.norm_crop2(out, kps, size)
-        blob = cv2.dnn.blobFromImage(aimg, 1.0 / 255.0, (size, size), (0, 0, 0), swapRB=True)
+    def _generate(self, aimg, latent):
+        blob = cv2.dnn.blobFromImage(aimg, 1.0 / 255.0, (128, 128), (0, 0, 0), swapRB=True)
         pred = self._run_model(blob, latent)
-        fake = np.clip(255 * pred[0].transpose(1, 2, 0), 0, 255).astype(np.uint8)[:, :, ::-1]
+        return np.clip(255 * pred[0].transpose(1, 2, 0), 0, 255).astype(np.uint8)[:, :, ::-1]
 
-        # dán lại chỉ trong vùng quanh mặt / paste back inside the face region only
+    def _worker_loop(self):
+        while True:
+            with self._cond:
+                self._cond.wait_for(lambda: self._req is not None)
+                aimg, latent = self._req
+                self._req = None
+            try:
+                t = time.perf_counter()
+                fake = self._generate(aimg, latent)
+                self.model_ms = 0.8 * self.model_ms + 0.2 * (time.perf_counter() - t) * 1000
+                with self.lock:
+                    if self.latent is latent:  # bỏ kết quả của nhân vật cũ / drop results for an old character
+                        self._fake = fake
+            except Exception as e:
+                print("swap worker error:", e)
+
+    def _swap_one(self, out, kps, latent, lm106) -> int:
+        from insightface.utils import face_align
+        aimg, M = face_align.norm_crop2(out, kps, 128)
+        if self.use_async:
+            if self._worker is None:
+                self._worker = threading.Thread(target=self._worker_loop, daemon=True)
+                self._worker.start()
+            with self._cond:
+                self._req = (aimg, latent)
+                self._cond.notify()
+            with self.lock:
+                fake = self._fake
+            if fake is None:
+                return 0
+        else:
+            fake = self._generate(aimg, latent)
+        self._paste(out, fake, M, lm106)
+        return 1
+
+    @staticmethod
+    def _paste(out, fake, M, lm106):
+        """Dán mặt đã tạo vào khung hình, chỉ trong vùng quanh mặt. / paste inside the face region only."""
+        size = 128
         IM = cv2.invertAffineTransform(M)
         corners = np.array([[0, 0, 1], [size, 0, 1], [0, size, 1], [size, size, 1]], np.float32) @ IM.T
         H, W = out.shape[:2]
