@@ -19,7 +19,7 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 echo "==> [3/5] Tạo môi trường Python 3.11 + cài thư viện (~10 phút) / Python 3.11 env + packages (~10 min)"
-uv venv --python 3.11 .venv-build
+uv venv --allow-existing --python 3.11 .venv-build
 source .venv-build/bin/activate
 uv pip install cython "numpy>=1.26,<2" setuptools wheel
 uv pip install -r requirements.txt -r requirements-build.txt pillow
