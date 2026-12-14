@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiến độ FaceVoice Studio</title>
+<meta name="claude:search" content="Bảng theo dõi tiến độ dự án phần mềm macOS đổi khuôn mặt và giọng nói để live stream. Mỗi hạng mục có trạng thái, phần trăm hoàn thành, ghi chú và nút phê duyệt hoặc yêu cầu sửa. Giao diện song ngữ Việt/Anh kiểu bảng giờ tàu Thụy Sĩ, trắng đen với điểm nhấn đỏ. Còn gọi là project tracker, milestone approval board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#111,#f2f2f2);--soft:light-dark(#eee,#222);--red:#e4002b;--ok:light-dark(#111,#f2f2f2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:0 20px 60px}
+header{border-top:10px solid var(--line);padding:22px 0 18px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0;font-stretch:112%;font-weight:800;max-width:16ch}
+.sub{color:var(--mut);margin:8px 0 0;max-width:60ch}
+.lang{display:flex;border:2px solid var(--line)}
+.lang button{all:unset;cursor:pointer;padding:10px 16px;min-height:44px;box-sizing:border-box;font-weight:700}
+.lang button[aria-pressed=true]{background:var(--line);color:var(--bg)}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.big{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px;border-top:3px solid var(--line);padding:24px 0;align-items:center}
+.pct{font-size:clamp(80px,16vw,180px);font-weight:800;font-stretch:112%;line-height:.9;letter-spacing:-.02em}
+.pct small{font-size:.35em}
+.bar{height:22px;background:var(--soft);position:relative}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--red)}
+.stats{display:flex;flex-wrap:wrap;gap:24px;margin-top:16px}
+.stats b{display:block;font-size:34px;font-weight:800;font-stretch:112%;line-height:1}
+.stats span{color:var(--mut);font-size:14px}
+ol{list-style:none;margin:0;padding:0;border-top:3px solid var(--line)}
+li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;padding:22px 0;border-bottom:1px solid var(--line)}
+.n{font-size:56px;font-weight:800;font-stretch:112%;line-height:.9}
+li.done .n{color:var(--mut)}li.doing .n{color:var(--red)}
+h2{margin:0;font-size:22px;line-height:1.2}
+.desc{margin:4px 0 10px;color:var(--mut)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:14px}
+.tag{border:2px solid var(--line);padding:2px 8px;font-weight:700}
+.tag.doing,.tag.review{background:var(--red);border-color:var(--red);color:#fff}
+.tag.done{background:var(--line);color:var(--bg)}
+.tag.blocked{border-style:dashed;color:var(--red);border-color:var(--red)}
+.mini{flex:1 1 160px;height:8px;background:var(--soft);position:relative}.mini i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.note{margin:10px 0 0;padding:10px 12px;background:var(--soft);font-size:15px;white-space:pre-wrap}
+.ap{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ap button{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border:2px solid var(--line);background:none;color:var(--ink);cursor:pointer}
+.ap button.yes[aria-pressed=true]{background:var(--line);color:var(--bg)}
+.ap button.no[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+textarea{width:100%;font:16px/1.4 inherit;font-family:inherit;padding:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);min-height:70px;margin-top:8px}
+.state{color:var(--mut);font-size:14px;padding:14px 0}
+footer{color:var(--mut);font-size:14px;margin-top:24px}
+@media(max-width:700px){.big{grid-template-columns:1fr}li{grid-template-columns:48px minmax(0,1fr)}.n{font-size:38px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><h1 id="t">FaceVoice Studio — tiến độ</h1><p class="sub" id="s">Đổi khuôn mặt + giọng nói để live stream trên macOS. Bấm Duyệt hoặc Yêu cầu sửa ở từng hạng mục; Claude đọc phản hồi của bạn trước bước tiếp theo.</p></div>
+ <div class="lang" role="group" aria-label="Language"><button id="lvi" aria-pressed="true">Tiếng Việt</button><button id="len" aria-pressed="false">English</button></div>
+</header>
+<section class="big">
+ <div class="pct" id="pct">0<small>%</small></div>
+ <div><div class="bar"><i id="bar" style="width:0"></i></div><div class="stats" id="stats"></div></div>
+</section>
+<p class="state" id="state">Đang tải…</p>
+<ol id="list"></ol>
+<footer id="f">Trạng thái do Claude cập nhật; phê duyệt do bạn quyết định và được lưu lại.</footer>
+</main>
+<script>
+{
+const T={vi:{t:"FaceVoice Studio — tiến độ",s:"Đổi khuôn mặt + giọng nói để live stream trên macOS. Bấm Duyệt hoặc Yêu cầu sửa ở từng hạng mục; Claude đọc phản hồi của bạn trước bước tiếp theo.",f:"Trạng thái do Claude cập nhật; phê duyệt do bạn quyết định và được lưu lại.",load:"Đang tải…",empty:"Chưa có hạng mục nào.",off:"Không kết nối được kho dữ liệu — hãy mở trang khi đã đăng nhập claude.ai.",st:{todo:"Chưa bắt đầu",doing:"Đang làm",review:"Chờ duyệt",done:"Hoàn thành",blocked:"Đang vướng"},yes:"Duyệt",no:"Yêu cầu sửa",fb:"Góp ý của bạn (không bắt buộc)",save:"Lưu góp ý",saved:"Đã lưu",apv:"đã duyệt",dn:"hoàn thành",wait:"chờ bạn duyệt",bl:"đang vướng"},
+en:{t:"FaceVoice Studio — progress",s:"Face + voice swap for live streaming on macOS. Press Approve or Request changes on each item; Claude reads your feedback before the next step.",f:"Status is updated by Claude; approvals are yours and are saved.",load:"Loading…",empty:"No items yet.",off:"Could not reach the data store — open this page while signed in to claude.ai.",st:{todo:"Not started",doing:"In progress",review:"Awaiting review",done:"Done",blocked:"Blocked"},yes:"Approve",no:"Request changes",fb:"Your feedback (optional)",save:"Save feedback",saved:"Saved",apv:"approved",dn:"done",wait:"awaiting you",bl:"blocked"}};
+let L="vi",rows=[],db=null;
+try{L=localStorage.getItem("fvlang")||"vi"}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function lang(l){L=l;try{localStorage.setItem("fvlang",l)}catch(e){}document.documentElement.lang=l;$("lvi").setAttribute("aria-pressed",l=="vi");$("len").setAttribute("aria-pressed",l=="en");const t=T[l];$("t").textContent=t.t;$("s").textContent=t.s;$("f").textContent=t.f;render()}
+function render(){
+ const t=T[L],k=L=="vi"?"_vi":"_en";
+ const tot=rows.length,avg=tot?Math.round(rows.reduce((a,r)=>a+(+r.progress||0),0)/tot):0;
+ $("pct").innerHTML=avg+"<small>%</small>";$("bar").style.width=avg+"%";
+ const c=f=>rows.filter(f).length;
+ $("stats").innerHTML=[[c(r=>r.status=="done"),t.dn],[c(r=>r.approval=="approved"),t.apv],[c(r=>r.status=="review"),t.wait],[c(r=>r.status=="blocked"),t.bl]].map(([n,l])=>`<div><b>${n}/${tot}</b><span>${l}</span></div>`).join("");
+ const list=$("list");
+ if(list.contains(document.activeElement)&&document.activeElement.tagName=="TEXTAREA")return;
+ list.innerHTML=rows.map((r,i)=>`<li class="${esc(r.status)}" data-id="${esc(r.id)}">
+  <div class="n">${String(i+1).padStart(2,"0")}</div>
+  <div><h2>${esc(r["title"+k])}</h2><p class="desc">${esc(r["desc"+k])}</p>
+  <div class="row"><span class="tag ${esc(r.status)}">${esc(t.st[r.status]||r.status)}</span><div class="mini"><i style="width:${Math.max(0,Math.min(100,+r.progress||0))}%"></i></div><b>${+r.progress||0}%</b></div>
+  ${r["note"+k]?`<p class="note">${esc(r["note"+k])}</p>`:""}
+  <div class="ap"><button class="yes" data-a="approved" aria-pressed="${r.approval=="approved"}">${t.yes}</button><button class="no" data-a="changes" aria-pressed="${r.approval=="changes"}">${t.no}</button></div>
+  <label><span class="sr" style="font-size:14px;color:var(--mut)">${t.fb}</span><textarea data-fb>${esc(r.feedback)}</textarea></label>
+  <div class="ap"><button data-save>${t.save}</button><span data-ok style="color:var(--mut);font-size:14px"></span></div>
+  </div></li>`).join("");
+ $("state").textContent=tot?"":t.empty;$("state").style.display=tot?"none":"";
+}
+$("lvi").onclick=()=>lang("vi");$("len").onclick=()=>lang("en");
+$("list").addEventListener("click",async e=>{
+ const b=e.target.closest("button");if(!b||!db)return;const li=b.closest("li"),id=li.dataset.id;
+ const r=rows.find(x=>x.id==id);if(!r)return;
+ try{
+  if(b.dataset.a){const v=r.approval==b.dataset.a?"pending":b.dataset.a;await db.doc("milestones/"+id).update({approval:v,approvedAt:new Date().toString()})}
+  if(b.dataset.save!==undefined){await db.doc("milestones/"+id).update({feedback:li.querySelector("textarea").value});li.querySelector("[data-ok]").textContent=T[L].saved;li.querySelector("textarea").blur()}
+ }catch(err){li.querySelector("[data-ok]").textContent=String(err.message||err)}
+});
+lang(L);
+const timer=setTimeout(()=>{if(!rows.length)$("state").textContent=T[L].off},10000);
+claude.use("db").then(d=>{
+ db=d;if(!d){clearTimeout(timer);$("state").textContent=T[L].off;return}
+ d.collection("milestones").orderBy("order").onSnapshot(s=>{clearTimeout(timer);rows=s.docs.map(x=>({id:x.id,...x.data()}));render()},err=>{clearTimeout(timer);$("state").textContent=T[L].off});
+});
+}
+</script>
+</body>
+</html>

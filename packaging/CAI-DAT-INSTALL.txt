@@ -1,0 +1,24 @@
+FACEVOICE STUDIO — CÀI ĐẶT / INSTALL
+=====================================
+
+TIẾNG VIỆT
+1. Kéo "FaceVoice Studio" vào thư mục Applications.
+2. Lần đầu mở: chuột phải vào ứng dụng > Mở (Open) > Mở.
+   Nếu macOS vẫn chặn: Cài đặt hệ thống > Quyền riêng tư & Bảo mật > "Vẫn mở".
+3. Cho phép Camera và Micro khi được hỏi.
+4. Lần chạy đầu tiên ứng dụng tự tải mô hình AI (~700 MB), cần Internet.
+5. Để live trên OBS / TikTok Live Studio / Zoom:
+   - Cài OBS Studio (obsproject.com) để có "OBS Virtual Camera".
+   - Cài BlackHole 2ch (existential.audio/blackhole) để có micro ảo.
+   Xem thẻ "Hướng dẫn" trong ứng dụng.
+
+ENGLISH
+1. Drag "FaceVoice Studio" into Applications.
+2. First launch: right-click the app > Open > Open.
+   If macOS still blocks it: System Settings > Privacy & Security > "Open Anyway".
+3. Allow Camera and Microphone when asked.
+4. On first run the app downloads its AI models (~700 MB); Internet required.
+5. To go live in OBS / TikTok Live Studio / Zoom:
+   - Install OBS Studio (obsproject.com) for "OBS Virtual Camera".
+   - Install BlackHole 2ch (existential.audio/blackhole) for a virtual mic.
+   See the "Guide" tab in the app.

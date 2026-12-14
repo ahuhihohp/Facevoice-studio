@@ -1,0 +1,13 @@
+PySide6==6.7.3
+numpy>=1.26,<2
+opencv-python-headless>=4.9,<4.11
+onnxruntime>=1.18,<1.21
+insightface==0.7.3
+torch>=2.2
+librosa>=0.10,<0.11
+soundfile>=0.12
+soxr>=0.3
+sounddevice>=0.4.6
+pyvirtualcam>=0.11
+imageio-ffmpeg>=0.5
+scipy

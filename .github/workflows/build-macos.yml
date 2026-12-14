@@ -1,0 +1,78 @@
+name: Build macOS installer
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14   # Apple Silicon (M1/M2/M3/M4)
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="1.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip wheel setuptools
+          pip install cython "numpy>=1.26,<2"
+          pip install -r requirements.txt -r requirements-build.txt pillow
+
+      - name: Smoke test (imports + voice pipeline)
+        run: |
+          python - <<'PY'
+          import torch, cv2, onnxruntime, insightface, sounddevice, soundfile, soxr, pyvirtualcam, imageio_ffmpeg
+          from app.voice_engine import StreamConverter
+          import numpy as np
+          sc = StreamConverter(lambda x: x, 22050)
+          out = sc.push(np.zeros(22050 * 2, np.float32))
+          assert out and all(len(o) == sc.block for o in out)
+          print("torch", torch.__version__, "mps", torch.backends.mps.is_available(), "ort", onnxruntime.get_available_providers())
+          PY
+
+      - name: Icon
+        run: python packaging/make_icon.py
+
+      - name: Build app
+        run: pyinstaller --noconfirm --clean packaging/FaceVoiceStudio.spec
+
+      - name: Build DMG
+        run: bash packaging/build_dmg.sh
+
+      - name: Launch check (app starts and stays up)
+        run: |
+          "dist/FaceVoice Studio.app/Contents/MacOS/FaceVoiceStudio" &
+          PID=$!
+          sleep 25
+          if kill -0 $PID 2>/dev/null; then echo "App is running"; kill $PID; else echo "App exited early"; cat ~/Library/Logs/FaceVoiceStudio/app.log || true; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FaceVoiceStudio-macOS
+          path: dist/*.dmg
+          retention-days: 30
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: FaceVoice Studio ${{ env.APP_VERSION }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          files: dist/*.dmg
+          body: |
+            Tải file .dmg bên dưới, mở ra và kéo FaceVoice Studio vào Applications.
+            Download the .dmg below, open it and drag FaceVoice Studio into Applications.
