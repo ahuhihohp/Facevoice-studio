@@ -7,3 +7,4 @@ packaging/icon.iconset/
 packaging/icon.icns
 packaging/icon.png
 .DS_Store
+app/_build.py

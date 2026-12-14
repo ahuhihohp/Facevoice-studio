@@ -26,6 +26,7 @@ uv pip install -r requirements.txt -r requirements-build.txt pillow
 
 echo "==> [4/5] Đóng gói ứng dụng (~5 phút) / Packaging the app (~5 min)"
 python packaging/make_icon.py
+echo "BUILD = \"$(date '+%Y-%m-%d %H:%M')\"" > app/_build.py
 ARCH_LABEL=$( [ "$(uname -m)" = arm64 ] && echo AppleSilicon || echo Intel )
 export ARCH_LABEL
 pyinstaller --noconfirm --clean packaging/FaceVoiceStudio.spec

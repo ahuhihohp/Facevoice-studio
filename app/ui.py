@@ -137,6 +137,15 @@ class MainWindow(QMainWindow):
 
         self.status = QLabel()
         self.statusBar().addWidget(self.status, 1)
+        try:
+            from ._build import BUILD
+        except ImportError:
+            BUILD = "dev"
+        from . import __version__
+        self.build_lbl = QLabel(f"v{__version__} · build {BUILD}")
+        self.build_lbl.setStyleSheet("color:#888")
+        self.statusBar().addPermanentWidget(self.build_lbl)
+        print("FaceVoice Studio build", BUILD, flush=True)
 
     def _face_tab(self):
         w = QWidget()
@@ -393,7 +402,13 @@ class MainWindow(QMainWindow):
 
     def _update_status(self):
         if self.face_ready and self.voice_ready:
-            self.status.setText(tr("ready"))
+            dev = "CPU"
+            try:
+                if "CoreMLExecutionProvider" in self.face.swapper.session.get_providers():
+                    dev = "CoreML"
+            except Exception:
+                pass
+            self.status.setText(f"{tr('ready')} · face: {dev} · voice: {self.voice.device}")
         else:
             self.status.setText(tr("loading"))
 
