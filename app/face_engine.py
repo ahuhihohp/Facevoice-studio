@@ -37,31 +37,11 @@ class TorchRunner:
     """Chạy mô hình thay mặt bằng PyTorch trên GPU Apple (MPS). / inswapper on the Apple GPU via PyTorch MPS."""
 
     def __init__(self, model_file, device="mps"):
-        import torch
-        cache = Path(model_file).with_suffix(".torch.pt")
-        model = None
-        if cache.exists():
-            try:
-                model = torch.load(cache, map_location="cpu", weights_only=False)
-            except Exception:
-                model = None
-        if model is None:
-            import onnx
-            from onnx2torch import convert
-            model = convert(onnx.load(str(model_file)))
-            try:
-                torch.save(model, cache)
-            except Exception:
-                pass
-        self.torch = torch
-        self.device = torch.device(device)
-        self.model = model.eval().to(self.device)
+        from .onnx_torch import OnnxTorch
+        self.model = OnnxTorch(model_file, device)
 
     def __call__(self, blob, latent):
-        t = self.torch
-        with t.inference_mode():
-            out = self.model(t.from_numpy(blob).to(self.device), t.from_numpy(latent).to(self.device))
-            return out.float().cpu().numpy()
+        return self.model(blob, latent)
 
 
 def _candidates(model_file):
@@ -94,7 +74,7 @@ def _bench(runner, runs=4) -> float:
     return (time.perf_counter() - t) / runs
 
 
-CHOICE_VERSION = 2
+CHOICE_VERSION = 3
 
 
 def choose_swapper(model_file: Path, log=print):

@@ -11,7 +11,7 @@ for pkg in ("insightface", "librosa", "imageio_ffmpeg", "pyvirtualcam", "onnxrun
     datas += collect_data_files(pkg, include_py_files=False)
 datas += [(os.path.join(ROOT, "app", "ov", "LICENSE-OpenVoice"), "app/ov")]
 
-hidden = (collect_submodules("insightface") + collect_submodules("app") + collect_submodules("onnx2torch")
+hidden = (collect_submodules("insightface") + collect_submodules("app")
           + ["sounddevice", "soundfile", "soxr", "scipy.signal", "sklearn.utils._typedefs"])
 
 a = Analysis(

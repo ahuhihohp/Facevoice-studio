@@ -11,4 +11,3 @@ sounddevice>=0.4.6
 pyvirtualcam>=0.11
 imageio-ffmpeg>=0.5
 scipy
-onnx2torch>=1.5
