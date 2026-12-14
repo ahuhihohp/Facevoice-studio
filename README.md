@@ -26,7 +26,11 @@ Requires macOS 12+, Apple Silicon (M1 or later), 8 GB RAM (16 GB recommended).
 
 Tự động: mỗi lần push lên `main` (hoặc tag `v*`), GitHub Actions build `.dmg` trên máy macOS và đăng vào Releases — xem `.github/workflows/build-macos.yml`.
 
-Thủ công trên Mac: `bash packaging/build_local_mac.sh` (cần Python 3.11 + Xcode Command Line Tools).
+Thủ công trên Mac (một lệnh, tự cài Python) — dán vào Terminal / one command in Terminal:
+
+```bash
+cd ~/Downloads && curl -L https://github.com/ahuhihohp/Facevoice-studio/archive/refs/heads/main.zip -o fvs.zip && unzip -oq fvs.zip && cd Facevoice-studio-main && bash packaging/build_local_mac.sh
+```
 
 Chạy từ mã nguồn: `pip install -r requirements.txt && python main.py`.
 
