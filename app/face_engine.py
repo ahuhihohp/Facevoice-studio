@@ -17,6 +17,30 @@ def _providers():
     return [p for p in order if p in avail] or avail
 
 
+def _on_cpu(model) -> bool:
+    return model.session.get_providers() == ["CPUExecutionProvider"]
+
+
+def _use_cpu(model):
+    import onnxruntime as ort
+    model.session = ort.InferenceSession(model.model_file, providers=["CPUExecutionProvider"])
+
+
+def _session_works(session) -> bool:
+    """Chạy thử 1 lần với dữ liệu giả; False nếu CoreML lỗi. / Dry run with dummy inputs."""
+    feeds = {}
+    for inp in session.get_inputs():
+        shape = [d if isinstance(d, int) and d > 0 else 1 for d in inp.shape]
+        dtype = np.float16 if "float16" in inp.type else np.float32
+        feeds[inp.name] = np.random.rand(*shape).astype(dtype)
+    try:
+        session.run(None, feeds)
+        return True
+    except Exception as e:
+        print("Provider test failed, using CPU:", e)
+        return False
+
+
 class FaceEngine:
     """Phát hiện khuôn mặt và thay bằng khuôn mặt nhân vật.
 
@@ -41,12 +65,15 @@ class FaceEngine:
         from insightface.app import FaceAnalysis
 
         root = paths.MODELS()
-        providers = _providers()
-        analyser = FaceAnalysis(name="buffalo_l", root=str(root), providers=providers,
+        # Nhận diện mặt chạy CPU: CoreML lỗi với đầu ra kích thước động của mô hình phát hiện mặt.
+        # Face analysis on CPU: CoreML fails on the detector's dynamic output shapes.
+        analyser = FaceAnalysis(name="buffalo_l", root=str(root), providers=["CPUExecutionProvider"],
                                 allowed_modules=["detection", "recognition", "landmark_2d_106"])
         analyser.prepare(ctx_id=0, det_size=(self.det_size, self.det_size))
         model_path = paths.ensure_model("inswapper_128_fp16.onnx", progress)
-        swapper = insightface.model_zoo.get_model(str(model_path), providers=providers)
+        swapper = insightface.model_zoo.get_model(str(model_path), providers=_providers())
+        if not _session_works(swapper.session):
+            _use_cpu(swapper)
         self.analyser, self.swapper = analyser, swapper
 
     # --- khuôn mặt nhân vật / character face ---
@@ -83,7 +110,14 @@ class FaceEngine:
             faces = [max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))]
         out = frame
         for f in faces:
-            swapped = self.swapper.get(out, f, src, paste_back=True)
+            try:
+                swapped = self.swapper.get(out, f, src, paste_back=True)
+            except Exception as e:
+                if _on_cpu(self.swapper):
+                    raise
+                print("CoreML failed, switching swapper to CPU:", e)
+                _use_cpu(self.swapper)
+                swapped = self.swapper.get(out, f, src, paste_back=True)
             if self.mouth_keep and getattr(f, "landmark_2d_106", None) is not None:
                 swapped = _restore_mouth(out, swapped, f.landmark_2d_106)
             out = swapped
